@@ -1,115 +1,161 @@
-// ---------- Helpers ----------
-const $ = (q, el = document) => el.querySelector(q);
-const $$ = (q, el = document) => Array.from(el.querySelectorAll(q));
+(function () {
+  "use strict";
 
-function toast(msg){
-  const t = $("#toast");
-  t.textContent = msg;
-  t.classList.add("show");
-  setTimeout(() => t.classList.remove("show"), 1400);
-}
+  var root = document.documentElement;
+  var $ = function (sel, ctx) { return (ctx || document).querySelector(sel); };
+  var $$ = function (sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); };
 
-// ---------- Reveal on scroll ----------
-const revealEls = $$(".reveal");
-const io = new IntersectionObserver((entries) => {
-  entries.forEach((e) => {
-    if (e.isIntersecting) e.target.classList.add("visible");
-  });
-}, { threshold: 0.12 });
+  /* ---------- Year ---------- */
+  var y = $("#year");
+  if (y) y.textContent = new Date().getFullYear();
 
-revealEls.forEach(el => io.observe(el));
-
-// ---------- Progress bar ----------
-const progressBar = $("#progressBar");
-function updateProgress(){
-  const scrollTop = window.scrollY;
-  const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-  const p = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
-  progressBar.style.width = `${p}%`;
-}
-window.addEventListener("scroll", updateProgress, { passive: true });
-updateProgress();
-
-// ---------- Year ----------
-$("#year").textContent = new Date().getFullYear();
-
-// ---------- Copy email ----------
-async function copyText(text){
-  try{
-    await navigator.clipboard.writeText(text);
-    toast("Copied!");
-  }catch{
-    toast("Copy failed");
+  /* ---------- Theme ---------- */
+  function setTheme(t) {
+    root.setAttribute("data-theme", t);
+    try { localStorage.setItem("theme", t); } catch (e) {}
+    var meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", t === "light" ? "#fbfbfa" : "#0b0e12");
   }
-}
-const email = "skarthiksubramanian0704@gmail.com";
-$("#copyEmail")?.addEventListener("click", () => copyText(email));
-$("#copyEmail2")?.addEventListener("click", () => copyText(email));
+  (function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem("theme"); } catch (e) {}
+    if (!saved && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) setTheme("light");
+  })();
+  $("#themeToggle").addEventListener("click", function () {
+    setTheme(root.getAttribute("data-theme") === "light" ? "dark" : "light");
+  });
 
-// ---------- Project filters ----------
-const filters = $$(".filter");
-const projects = $$("#projectGrid .project");
+  /* ---------- Mobile menu ---------- */
+  var menuBtn = $("#menuToggle");
+  var menu = $("#mobileMenu");
+  function closeMenu() { menu.hidden = true; menuBtn.setAttribute("aria-expanded", "false"); }
+  menuBtn.addEventListener("click", function () {
+    var open = menu.hidden;
+    menu.hidden = !open;
+    menuBtn.setAttribute("aria-expanded", String(open));
+  });
+  $$("a", menu).forEach(function (a) { a.addEventListener("click", closeMenu); });
 
-filters.forEach(btn => {
-  btn.addEventListener("click", () => {
-    filters.forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
+  /* ---------- Scroll progress ---------- */
+  var bar = $("#progressBar");
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + "%";
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
 
-    const f = btn.dataset.filter;
-    projects.forEach(card => {
-      const tags = (card.dataset.tags || "").split(" ");
-      const show = f === "all" || tags.includes(f);
-      card.style.display = show ? "" : "none";
+  /* ---------- Active nav link ---------- */
+  var links = $$(".nav__links a");
+  if ("IntersectionObserver" in window) {
+    var spy = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (l) { l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id); });
+      });
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    $$("main section[id]").forEach(function (s) { spy.observe(s); });
+
+    /* Reveal on scroll */
+    var revealTargets = $$(".section__head, .tl, .project, .archive, .pub, .skills, .about > *, .contact, .worklog");
+    var rev = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("in"); rev.unobserve(e.target); }
+      });
+    }, { threshold: 0.08 });
+    revealTargets.forEach(function (el) { el.classList.add("reveal"); rev.observe(el); });
+  }
+
+  /* ---------- Toast + copy email ---------- */
+  var toast = $("#toast");
+  var toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove("show"); }, 1800);
+  }
+  $$(".copy-email").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var email = btn.getAttribute("data-email");
+      var done = function () { showToast("Copied " + email); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(email).then(done, function () { window.location.href = "mailto:" + email; });
+      } else {
+        window.location.href = "mailto:" + email;
+      }
     });
   });
-});
 
-// ---------- Mobile menu ----------
-const menuToggle = $("#menuToggle");
-const mobileMenu = $("#mobileMenu");
+  /* ---------- PDF preview helpers ---------- */
+  // Browsers without an inline PDF viewer (most phones) get a clean fallback instead of a blank frame.
+  var canInlinePdf = (function () {
+    if (typeof navigator.pdfViewerEnabled === "boolean") return navigator.pdfViewerEnabled;
+    return !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  })();
 
-function closeMobile(){
-  mobileMenu.setAttribute("aria-hidden", "true");
-  mobileMenu.style.display = "none";
-}
-function openMobile(){
-  mobileMenu.setAttribute("aria-hidden", "false");
-  mobileMenu.style.display = "block";
-}
+  function embedPdf(container, src, title) {
+    container.innerHTML = "";
+    var f = document.createElement("iframe");
+    f.src = src + "#view=FitH";
+    f.title = title;
+    f.loading = "lazy";
+    container.appendChild(f);
+  }
 
-menuToggle?.addEventListener("click", () => {
-  const isHidden = mobileMenu.getAttribute("aria-hidden") === "true";
-  if (isHidden) openMobile();
-  else closeMobile();
-});
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
-$$(".mobile__link").forEach(a => a.addEventListener("click", closeMobile));
+  function fallback(container, opts) {
+    container.innerHTML =
+      '<div class="fallback">' +
+        (opts.heading ? "<h3>" + esc(opts.heading) + "</h3>" : "") +
+        (opts.meta ? '<p style="color:var(--muted);font-size:14px">' + opts.meta + "</p>" : "") +
+        (opts.body ? "<p>" + opts.body + "</p>" : "") +
+        (opts.note ? '<p class="note">' + opts.note + "</p>" : "") +
+        '<div class="cta">' + opts.actions + "</div>" +
+      "</div>";
+  }
 
-// Close menu on resize
-window.addEventListener("resize", () => {
-  if (window.innerWidth > 980) closeMobile();
-});
+  function openModal(dlg) {
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.setAttribute("open", "");
+    document.body.style.overflow = "hidden";
+  }
+  function closeModal(dlg) {
+    if (typeof dlg.close === "function") dlg.close();
+    else dlg.removeAttribute("open");
+  }
+  $$("dialog.modal").forEach(function (dlg) {
+    dlg.addEventListener("close", function () { document.body.style.overflow = ""; });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) closeModal(dlg); }); // backdrop click
+    $$("[data-close]", dlg).forEach(function (b) { b.addEventListener("click", function () { closeModal(dlg); }); });
+  });
 
-// ---------- Theme toggle ----------
-const themeToggle = $("#themeToggle");
-const savedTheme = localStorage.getItem("theme");
-if (savedTheme) document.documentElement.setAttribute("data-theme", savedTheme);
+  /* ---------- Resume modal ---------- */
+  var resumeModal = $("#resumeModal");
+  var resumeView = $(".modal__view", resumeModal);
+  var resumeSrc = resumeView.getAttribute("data-pdf");
+  $$('[data-open="resumeModal"]').forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      closeMenu();
+      if (!resumeView.firstChild) {
+        if (canInlinePdf) embedPdf(resumeView, resumeSrc, "Resume preview");
+        else fallback(resumeView, {
+          heading: "Karthikeyan Sivasubramanian · Resume",
+          body: "Your browser can't show PDFs inline. Open or download it below.",
+          actions:
+            '<a class="btn btn--accent" href="' + resumeSrc + '" target="_blank" rel="noopener">Open PDF ↗</a>' +
+            '<a class="btn" href="' + resumeSrc + '" download="Karthikeyan_Sivasubramanian_Resume.pdf">Download</a>'
+        });
+      }
+      openModal(resumeModal);
+    });
+  });
 
-function setIcon(){
-  const theme = document.documentElement.getAttribute("data-theme");
-  $(".icon", themeToggle).textContent = theme === "light" ? "☼" : "☾";
-}
-setIcon();
 
-themeToggle?.addEventListener("click", () => {
-  const cur = document.documentElement.getAttribute("data-theme");
-  const next = cur === "light" ? "" : "light";
-  if (next) document.documentElement.setAttribute("data-theme", next);
-  else document.documentElement.removeAttribute("data-theme");
-
-  const stored = next || "";
-  if (stored) localStorage.setItem("theme", stored);
-  else localStorage.removeItem("theme");
-
-  setIcon();
-});
+})();
