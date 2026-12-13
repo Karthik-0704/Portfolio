@@ -224,10 +224,7 @@ h2 { font-size: clamp(1.7rem, 3vw, 2.1rem); font-weight: 700; margin-top: 6px; }
 .tl ul, .project ul { list-style: none; margin-top: 12px; display: grid; gap: 8px; }
 .tl li li, .tl ul li, .project ul li { position: relative; padding-left: 18px; color: var(--text-2); font-size: 15px; }
 .tl ul li::before, .project ul li::before { content: "▹"; position: absolute; left: 0; color: var(--accent); font-size: 13px; top: 1px; }
-.tl ul code, .project ul code {
-  font-family: var(--font-mono); font-size: 0.86em; color: var(--accent);
-  background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; white-space: nowrap;
-}
+.tl ul code, .project ul code { font: inherit; font-weight: 600; color: var(--text); }
 .gpa { font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 5px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
 .course { margin-top: 10px; font-size: 14px; color: var(--muted); }
 
